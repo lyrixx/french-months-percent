@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Progress | Mois Ouvré</title>
+    <style>
+        :root {
+            --bg: #f8f9fa;
+            --text: #1d1d1f;
+            --accent: #0071e3;
+            --card-bg: #ffffff;
+            --progress-bg: #e5e5e7;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #000000;
+                --text: #f5f5f7;
+                --accent: #0a84ff;
+                --card-bg: #1c1c1e;
+                --progress-bg: #3a3a3c;
+            }
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            transition: background 0.5s ease;
+        }
+
+        .container {
+            text-align: center;
+            width: 90%;
+            max-width: 400px;
+        }
+
+        h1 {
+            font-weight: 600;
+            font-size: 1.2rem;
+            margin-bottom: 2rem;
+            opacity: 0.8;
+        }
+
+        .card {
+            background: var(--card-bg);
+            padding: 2.5rem;
+            border-radius: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+        }
+
+        .percentage {
+            font-size: 4rem;
+            font-weight: 700;
+            letter-spacing: -2px;
+            margin-bottom: 1rem;
+            color: var(--accent);
+        }
+
+        .progress-bar-container {
+            background: var(--progress-bg);
+            height: 8px;
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 1.5rem 0;
+        }
+
+        .progress-fill {
+            background: var(--accent);
+            height: 100%;
+            width: 0%;
+            transition: width 1.5s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .details {
+            font-size: 0.9rem;
+            opacity: 0.6;
+            line-height: 1.6;
+        }
+
+        .footer {
+            margin-top: 2rem;
+            font-size: 0.8rem;
+            opacity: 0.4;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1 id="current-month">Chargement...</h1>
+
+    <div class="card">
+        <div class="percentage" id="percent-display">0%</div>
+
+        <div class="progress-bar-container">
+            <div class="progress-fill" id="progress-fill"></div>
+        </div>
+
+        <div class="details" id="stats-display">
+            Calcul des jours ouvrés...
+        </div>
+    </div>
+
+    <div class="footer">
+        Basé sur le calendrier civil français (Lundi-Vendredi + Fériés)
+    </div>
+</div>
+
+<script>
+    function getFrenchHolidays(year) {
+        const holidays = [
+            `01-01`, // Nouvel an
+            `05-01`, // Fête du travail
+            `05-08`, // Victoire 1945
+            `07-14`, // Fête nationale
+            `08-15`, // Assomption
+            `11-01`, // Toussaint
+            `11-11`, // Armistice
+            `12-25`, // Noël
+        ];
+
+        // Calcul de Pâques (Algorithme de Delambre)
+        const a = year % 19;
+        const b = Math.floor(year / 100);
+        const c = year % 100;
+        const d = Math.floor(b / 4);
+        const e = b % 4;
+        const f = Math.floor((b + 8) / 25);
+        const g = Math.floor((b - f + 1) / 3);
+        const h = (19 * a + b - d - g + 15) % 30;
+        const i = Math.floor(c / 4);
+        const k = c % 4;
+        const l = (32 + 2 * e + 2 * i - h - k) % 7;
+        const m = Math.floor((a + 11 * h + 22 * l) / 451);
+        const n = Math.floor((h + l - 7 * m + 114) / 31);
+        const p = (h + l - 7 * m + 114) % 31;
+        const easterDate = new Date(year, n - 1, p + 1);
+
+        // Jours dépendants de Pâques
+        const addDays = (date, days) => {
+            const res = new Date(date);
+            res.setDate(res.getDate() + days);
+            return res;
+        };
+
+        const mondayEaster = addDays(easterDate, 1);
+        const ascension = addDays(easterDate, 39);
+        const pentecost = addDays(easterDate, 50);
+
+        const formatDate = (d) => `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+        holidays.push(formatDate(mondayEaster));
+        holidays.push(formatDate(ascension));
+        holidays.push(formatDate(pentecost));
+
+        return holidays;
+    }
+
+    function updateProgress() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = now.getMonth();
+        const today = now.getDate();
+
+        const monthName = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(now);
+        document.getElementById('current-month').innerText = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+
+        const holidays = getFrenchHolidays(year);
+
+        let totalWorkingDays = 0;
+        let elapsedWorkingDays = 0;
+
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+        for (let d = 1; d <= daysInMonth; d++) {
+            const date = new Date(year, month, d);
+            const dayOfWeek = date.getDay(); // 0 = Dimanche, 6 = Samedi
+            const isWeekend = (dayOfWeek === 0 || dayOfWeek === 6);
+
+            const monthDay = `${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+            const isHoliday = holidays.includes(monthDay);
+
+            if (!isWeekend && !isHoliday) {
+                totalWorkingDays++;
+                if (d <= today) {
+                    // Si on est aujourd'hui, on peut décider si le jour est "écoulé"
+                    // Ici on considère le jour J comme entamé
+                    elapsedWorkingDays++;
+                }
+            }
+        }
+
+        const percentage = ((elapsedWorkingDays / totalWorkingDays) * 100).toFixed(1);
+
+        // Update DOM
+        document.getElementById('percent-display').innerText = `${percentage}%`;
+        document.getElementById('progress-fill').style.width = `${percentage}%`;
+        document.getElementById('stats-display').innerHTML = `
+            ${elapsedWorkingDays} jours ouvrés écoulés sur ${totalWorkingDays}<br>
+            Calendrier France Métropole
+        `;
+    }
+
+    updateProgress();
+    // Refresh toutes les heures au cas où l'onglet reste ouvert à minuit
+    setInterval(updateProgress, 3600000);
+</script>
+
+</body>
+</html>
